@@ -1058,7 +1058,12 @@ function update(dt,now){
 
   document.getElementById("start").disabled=true;
 
-  message("💀 ¡Tu base ha sido destruida! Pulsa Reiniciar nivel.");
+  message("💀 ¡Tu base ha sido destruida! Volviendo al menú principal...");
+
+  // Volver al menú automáticamente tras mostrar el resultado.
+  setTimeout(() => {
+   backToLevels();
+  }, 2500);
 
  }
 
@@ -1077,7 +1082,12 @@ function update(dt,now){
    victory=true;
    gameOver=true;
 
-   message("🏆 ¡Has conquistado los 10 niveles!");
+   message("🏆 ¡Has conquistado los 10 niveles! Volviendo al menú principal...");
+
+   // También regresar al menú al completar el último nivel.
+   setTimeout(() => {
+    backToLevels();
+   }, 2500);
 
   }else{
 
@@ -1088,8 +1098,13 @@ function update(dt,now){
    message(
     "🏆 ¡Nivel superado! Has ganado "+
     levels[currentLevel-1].budget+
-    " monedas. Siguiente nivel desbloqueado."
+    " monedas. Siguiente nivel desbloqueado. Volviendo al menú principal..."
    );
+
+   // Regresar al menú al ganar cualquier nivel.
+   setTimeout(() => {
+    backToLevels();
+   }, 2500);
 
   }
 
