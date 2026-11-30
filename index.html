@@ -369,6 +369,10 @@ let towers=[];
 let enemies=[];
 let shots=[];
 let effects=[];
+let trainers=[];
+let balls=[];
+let flashes=[];
+let slotCounter=0;
 
 let selected=null;
 let pendingTower=null;
@@ -409,6 +413,387 @@ Object.values(species).forEach(s=>{
 });
 
 enemyDex.forEach(e=>getImage(e.id));
+
+// =====================================
+// ENTRENADORES POKÉMON (sprites propios)
+// =====================================
+
+// Cada enemigo aparece cuando un entrenador lanza una Poké Ball.
+// Los sprites son pixel art generado por código (no necesitan descargas).
+
+const START_PROGRESS=30/180; // la Poké Ball cae a 30 px del borde izquierdo
+
+const TRAINER_GRID=[
+ "................",
+ "....HHHHHHHH....",
+ "...HHHHHHHHHH...",
+ "..BBBBBBBBBBBB..",
+ "...SSSSSSSSSS...",
+ "...SSKSSSSKSS...",
+ "...SSSSSSSSSS...",
+ "....SSSMMSSS....",
+ ".....SSSSSS.....",
+ "...TTTTTTTTTT...",
+ "..TTTTTTTTTTTT..",
+ "..STTTTTTTTTTS..",
+ "..STTTTTTTTTTS..",
+ "..STTTTTTTTTTS..",
+ "...TTTTTTTTTT...",
+ "...PPPPPPPPPP...",
+ "...PPPPPPPPPP...",
+ "...PPPP..PPPP...",
+ "...PPPP..PPPP...",
+ "...PPPP..PPPP...",
+ "...OOOO..OOOO...",
+ "..OOOOO..OOOOO.."
+];
+
+const beltRow=Array.from({length:10},(_,i)=>[3+i,14,"#222"]);
+
+// Un tipo de entrenador por cada Pokémon enemigo (mismo índice que enemyDex)
+const trainerTypes=[
+ {name:"Criapájaros",hat:"#8a5a2b",brim:"#6b4220",skin:"#f2c9a0",shirt:"#d9a441",pants:"#46557d",shoes:"#3a2a1a",
+  px:[[11,0,"#e04040"],[12,0,"#e04040"],[12,1,"#e04040"]]},
+ {name:"Jovencito",hat:"#3b73c9",brim:"#2a559a",skin:"#f2c9a0",shirt:"#f0f0f0",pants:"#2f5fa8",shoes:"#d04040"},
+ {name:"Espeleólogo",hat:"#b5894a",brim:"#8c6830",skin:"#e4b48c",shirt:"#c4572f",pants:"#6a5a3a",shoes:"#3a2a1a",
+  px:[[7,1,"#fff6a0"],[8,1,"#fff6a0"]],
+  back:[[1,10,2,5,"#7a5a2b"],[13,10,2,5,"#7a5a2b"]]},
+ {name:"Domadora",hat:"#7a3b1d",brim:"#7a3b1d",skin:"#f2c9a0",shirt:"#e870a0",pants:"#c8467c",shoes:"#5a2a3a",
+  back:[[2,4,1,5,"#7a3b1d"],[13,4,1,5,"#7a3b1d"]],
+  px:[[3,3,"#ff9ec0"],[12,3,"#ff9ec0"]]},
+ {name:"Cinturón negro",hat:"#d03030",brim:"#d03030",skin:"#e4b48c",shirt:"#f4f4f4",pants:"#f4f4f4",shoes:"#333",
+  px:beltRow},
+ {name:"Minero",hat:"#f0c030",brim:"#d09a20",skin:"#e4b48c",shirt:"#7a7a7a",pants:"#555",shoes:"#2a2a2a",
+  px:[[7,1,"#ffffff"],[8,1,"#ffffff"]]},
+ {name:"Médium",hat:"#7a4ab0",brim:"#5a3490",skin:"#f2c9a0",shirt:"#4a2a70",pants:"#3a2060",shoes:"#222",
+  px:[[7,3,"#ffd54a"],[8,3,"#ffd54a"]],
+  back:[[2,4,1,6,"#5a3490"],[13,4,1,6,"#5a3490"]]},
+ {name:"Pescador",hat:"#e8c84a",brim:"#c8a428",skin:"#f2c9a0",shirt:"#3a8a8a",pants:"#8a7a4a",shoes:"#3a2a1a",
+  back:[[14,2,1,15,"#8a6a3a"]],px:[[15,2,"#dddddd"]]},
+ {name:"Arqueólogo",hat:"#d9b86a",brim:"#b8944a",skin:"#e4b48c",shirt:"#8a6a3a",pants:"#5a4a2a",shoes:"#3a2a1a",
+  px:Array.from({length:10},(_,i)=>[3+i,9,"#c0392b"])},
+ {name:"Domador de dragones",hat:"#3a7acb",brim:"#2a5aa0",skin:"#f2c9a0",shirt:"#2a5aa0",pants:"#1f3f70",shoes:"#222",
+  back:[[1,9,14,12,"#1f8a8a"]]},
+ {name:"Científico",hat:"#cfcfcf",brim:"#b0b0b0",skin:"#f2c9a0",shirt:"#f2f2f2",pants:"#3a3a5a",shoes:"#222",
+  px:[[4,5,"#7ab8ff"],[6,5,"#7ab8ff"],[9,5,"#7ab8ff"],[11,5,"#7ab8ff"]]},
+ {name:"Campeón",hat:"#3a2a6a",brim:"#ffd54a",skin:"#f2c9a0",shirt:"#2a2a3a",pants:"#1a1a2a",shoes:"#ffd54a",
+  back:[[1,9,14,12,"#b0202a"]],
+  px:[[7,2,"#ffd54a"],[8,2,"#ffd54a"]]}
+];
+
+const trainerSprites={};
+
+function buildTrainerSprite(tp,throwing){
+
+ const c=document.createElement("canvas");
+ c.width=16;
+ c.height=22;
+
+ const g=c.getContext("2d");
+
+ (tp.back||[]).forEach(r=>{
+  g.fillStyle=r[4];
+  g.fillRect(r[0],r[1],r[2],r[3]);
+ });
+
+ const rows=TRAINER_GRID.map(r=>r.split(""));
+
+ if(throwing){
+  // brazo derecho levantado para lanzar la Poké Ball
+  rows[11][13]="T";
+  rows[12][13]="T";
+  rows[13][13]="T";
+  rows[10][14]="T";
+  rows[9][14]="T";
+  rows[8][14]="T";
+  rows[7][14]="S";
+  rows[6][14]="S";
+ }
+
+ const pal={
+  H:tp.hat,B:tp.brim,S:tp.skin,K:"#222",M:"#a0524a",
+  T:tp.shirt,P:tp.pants,O:tp.shoes
+ };
+
+ rows.forEach((row,y)=>row.forEach((ch,x)=>{
+  if(pal[ch]){
+   g.fillStyle=pal[ch];
+   g.fillRect(x,y,1,1);
+  }
+ }));
+
+ (tp.px||[]).forEach(p=>{
+  g.fillStyle=p[2];
+  g.fillRect(p[0],p[1],1,1);
+ });
+
+ return c;
+}
+
+function getTrainerSprite(idx,throwing){
+
+ const key=idx+(throwing?"t":"i");
+
+ if(!trainerSprites[key]){
+  trainerSprites[key]=buildTrainerSprite(trainerTypes[idx],throwing);
+ }
+
+ return trainerSprites[key];
+}
+
+const TRAINER_SLOTS=[
+ {x:30,y:254},
+ {x:102,y:250},
+ {x:30,y:412},
+ {x:102,y:408}
+];
+
+const TRAINER_LIFE=1.7;
+const THROW_DELAY=0.14;
+const THROW_TIME=0.35;
+const BALL_TIME=0.28;
+
+function spawnTrainer(enemy,idx,isBoss){
+
+ let slot,x,y;
+
+ if(isBoss){
+  slot=0;
+  x=54;
+  y=256;
+  // el jefe ocupa la parte superior: retira a los vecinos
+  trainers=trainers.filter(t=>t.slot!==0&&t.slot!==1);
+ }else{
+  slot=slotCounter%TRAINER_SLOTS.length;
+  slotCounter++;
+  x=TRAINER_SLOTS[slot].x;
+  y=TRAINER_SLOTS[slot].y;
+  trainers=trainers.filter(t=>t.slot!==slot);
+ }
+
+ trainers.push({
+  type:idx,
+  boss:isBoss,
+  slot:slot,
+  x:x,
+  y:y,
+  t:0,
+  thrown:false,
+  enemy:enemy
+ });
+
+}
+
+function trainerScale(tr){
+ return tr.boss?4.2:3;
+}
+
+function updateTrainers(dt){
+
+ trainers.forEach(tr=>{
+
+  tr.t+=dt;
+
+  if(!tr.thrown&&tr.t>=THROW_DELAY){
+
+   tr.thrown=true;
+
+   const sc=trainerScale(tr);
+
+   balls.push({
+    sx:tr.x+6.5*sc,
+    sy:tr.y-15.5*sc,
+    e:tr.enemy,
+    t:0,
+    boss:tr.boss
+   });
+
+  }
+
+ });
+
+ trainers=trainers.filter(tr=>tr.t<TRAINER_LIFE);
+
+ balls.forEach(b=>{
+
+  b.t+=dt;
+
+  if(b.t>=BALL_TIME){
+
+   b.done=true;
+
+   if(b.e&&!b.e.dead){
+    b.e.pending=false;
+    flashes.push({
+     x:b.e.x,
+     y:b.e.y,
+     life:0.4,
+     boss:b.boss
+    });
+   }
+
+  }
+
+ });
+
+ balls=balls.filter(b=>!b.done);
+
+ flashes.forEach(f=>f.life-=dt);
+ flashes=flashes.filter(f=>f.life>0);
+
+}
+
+function drawTrainers(){
+
+ trainers.forEach(tr=>{
+
+  const sc=trainerScale(tr);
+  const w=16*sc;
+  const h=22*sc;
+
+  let alpha=1;
+
+  if(tr.t<0.15)alpha=tr.t/0.15;
+  if(tr.t>TRAINER_LIFE-0.4)alpha=Math.max(0,(TRAINER_LIFE-tr.t)/0.4);
+
+  const throwing=tr.t>=THROW_DELAY&&tr.t<THROW_DELAY+THROW_TIME;
+
+  const bob=throwing?0:Math.sin(tr.t*9)*1.5;
+
+  ctx.save();
+
+  ctx.globalAlpha=alpha;
+
+  // sombra
+  ctx.fillStyle="rgba(0,0,0,0.25)";
+  ctx.beginPath();
+  ctx.ellipse(tr.x,tr.y+2,w*0.42,6,0,0,7);
+  ctx.fill();
+
+  // aura dorada para los jefes
+  if(tr.boss){
+   ctx.fillStyle="rgba(255,207,64,0.28)";
+   ctx.beginPath();
+   ctx.ellipse(tr.x,tr.y-h*0.45,w*0.75,h*0.62,0,0,7);
+   ctx.fill();
+  }
+
+  ctx.imageSmoothingEnabled=false;
+
+  ctx.drawImage(
+   getTrainerSprite(tr.type,throwing),
+   tr.x-w/2,
+   tr.y-h+bob,
+   w,
+   h
+  );
+
+  ctx.imageSmoothingEnabled=true;
+
+  // nombre del entrenador
+  const label=(tr.boss?"Líder ":"")+trainerTypes[tr.type].name;
+
+  ctx.font="bold 11px Arial";
+  ctx.textAlign="center";
+  ctx.lineWidth=3;
+  ctx.strokeStyle="rgba(0,0,0,0.75)";
+  ctx.strokeText(label,tr.x,tr.y-h-4);
+  ctx.fillStyle=tr.boss?"#ffd54a":"#ffffff";
+  ctx.fillText(label,tr.x,tr.y-h-4);
+  ctx.textAlign="left";
+
+  ctx.restore();
+
+ });
+
+}
+
+function drawBalls(){
+
+ balls.forEach(b=>{
+
+  const u=Math.min(1,b.t/BALL_TIME);
+
+  const x=b.sx+(b.e.x-b.sx)*u;
+  const y=b.sy+(b.e.y-b.sy)*u-55*Math.sin(Math.PI*u);
+
+  ctx.save();
+
+  ctx.translate(x,y);
+  ctx.rotate(u*12);
+
+  // mitad roja
+  ctx.fillStyle="#e53935";
+  ctx.beginPath();
+  ctx.arc(0,0,8,Math.PI,0);
+  ctx.fill();
+
+  // mitad blanca
+  ctx.fillStyle="#f5f5f5";
+  ctx.beginPath();
+  ctx.arc(0,0,8,0,Math.PI);
+  ctx.fill();
+
+  // contorno y línea central
+  ctx.strokeStyle="#222";
+  ctx.lineWidth=2;
+  ctx.beginPath();
+  ctx.arc(0,0,8,0,7);
+  ctx.moveTo(-8,0);
+  ctx.lineTo(8,0);
+  ctx.stroke();
+
+  // botón
+  ctx.fillStyle="#fff";
+  ctx.beginPath();
+  ctx.arc(0,0,3,0,7);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.restore();
+
+ });
+
+}
+
+function drawFlashes(){
+
+ flashes.forEach(f=>{
+
+  const k=f.life/0.4;
+  const r=(f.boss?26:16)+(1-k)*(f.boss?60:42);
+
+  ctx.save();
+
+  ctx.globalAlpha=Math.min(1,k*1.2);
+
+  const g=ctx.createRadialGradient(f.x,f.y,2,f.x,f.y,r);
+  g.addColorStop(0,"rgba(255,255,255,0.95)");
+  g.addColorStop(0.6,"rgba(255,120,120,0.55)");
+  g.addColorStop(1,"rgba(255,80,80,0)");
+
+  ctx.fillStyle=g;
+  ctx.beginPath();
+  ctx.arc(f.x,f.y,r,0,7);
+  ctx.fill();
+
+  // destellos
+  ctx.strokeStyle="#fff";
+  ctx.lineWidth=2;
+
+  for(let i=0;i<8;i++){
+   const a=i*Math.PI/4+(1-k)*1.5;
+   ctx.beginPath();
+   ctx.moveTo(f.x+Math.cos(a)*r*0.5,f.y+Math.sin(a)*r*0.5);
+   ctx.lineTo(f.x+Math.cos(a)*r,f.y+Math.sin(a)*r);
+   ctx.stroke();
+  }
+
+  ctx.restore();
+
+ });
+
+}
 
 // =====================================
 // MENSAJES Y ESTADÍSTICAS
@@ -550,6 +935,10 @@ function launchLevel(){
  enemies=[];
  shots=[];
  effects=[];
+ trainers=[];
+ balls=[];
+ flashes=[];
+ slotCounter=0;
 
  selected=null;
  pendingTower=null;
@@ -664,6 +1053,11 @@ canvas.addEventListener("click",e=>{
 
   if(onPath(x,y)){
    message("No puedes colocar Pokémon sobre el camino.");
+   return;
+  }
+
+  if(x<160&&y>170&&y<430){
+   message("Esa zona es donde se colocan los entrenadores rivales.");
    return;
   }
 
@@ -853,7 +1247,7 @@ function spawnEnemy(){
  const hp=data.hp*mult*(isBoss?bossMult:1);
  const speedMult=isFinal?(1.52+(isBoss?0.15:0)):(1+(currentLevel-1)*0.04);
 
- enemies.push({
+ const newEnemy={
 
   ...data,
 
@@ -862,18 +1256,22 @@ function spawnEnemy(){
 
   speed:data.speed*speedMult,
 
-  x:path[0].x,
-  y:path[0].y,
+  x:path[0].x+(path[1].x-path[0].x)*START_PROGRESS,
+  y:path[0].y+(path[1].y-path[0].y)*START_PROGRESS,
 
   segment:0,
-  progress:0,
+  progress:START_PROGRESS,
 
   boss:isBoss,
   dead:false,
   escaped:false,
-  rewarded:false
+  rewarded:false,
+  pending:true // espera a que el entrenador lance la Poké Ball
 
- });
+ };
+
+ enemies.push(newEnemy);
+ spawnTrainer(newEnemy,idx,isBoss);
 
  spawned++;
 
@@ -923,7 +1321,7 @@ function attack(t,now){
  const p=towerStats(t);
 
  const targets=enemies
-  .filter(e=>!e.dead&&!e.escaped&&distance(t,e)<p.range)
+  .filter(e=>!e.dead&&!e.escaped&&!e.pending&&distance(t,e)<p.range)
   .sort((a,b)=>
    (b.segment+b.progress)-(a.segment+a.progress)
   );
@@ -960,7 +1358,7 @@ function effect(x,y,type){
 
 function hurt(e,damage,type){
 
- if(e.dead||e.escaped)return;
+ if(e.dead||e.escaped||e.pending)return;
 
  e.hp-=damage;
 
@@ -992,6 +1390,8 @@ function update(dt,now){
 
  if(gameOver)return;
 
+ updateTrainers(dt);
+
  // Generación de enemigos (más frenética en el Nivel final)
  const spawnInterval=currentLevel===11
   ?240
@@ -1008,7 +1408,7 @@ function update(dt,now){
  // Movimiento de enemigos
  enemies.forEach(e=>{
 
-  if(e.dead||e.escaped)return;
+  if(e.dead||e.escaped||e.pending)return;
 
   let a=path[e.segment];
   let b=path[e.segment+1];
@@ -1259,7 +1659,8 @@ function drawBackground(){
  ctx.fillStyle="white";
  ctx.font="bold 19px Arial";
 
- ctx.fillText("INICIO",10,250);
+ ctx.font="bold 15px Arial";
+ ctx.fillText("INICIO",6,310);
  ctx.fillText("BASE",915,325);
 
 }
@@ -1330,6 +1731,8 @@ function drawTower(t){
 // =====================================
 
 function drawEnemy(e){
+
+ if(e.pending)return;
 
  const im=getImage(e.id);
 
@@ -1567,8 +1970,11 @@ function draw(){
 
  drawBackground();
 
+ drawTrainers();
  towers.forEach(drawTower);
  enemies.forEach(drawEnemy);
+ drawBalls();
+ drawFlashes();
  shots.forEach(drawShot);
 
  drawEffects();
